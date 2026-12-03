@@ -1,0 +1,12 @@
+{
+  "name": "learning-atlas-local",
+  "interface": { "displayName": "枝学本地插件" },
+  "plugins": [
+    {
+      "name": "learning-atlas",
+      "source": { "source": "local", "path": "./plugin" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

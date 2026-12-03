@@ -1,0 +1,27 @@
+{
+  "name": "learning-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "api": "node server/index.ts",
+    "build": "vue-tsc --noEmit && tsc --noEmit -p tsconfig.server.json && vite build",
+    "start": "node server/index.ts"
+  },
+  "dependencies": {
+    "@types/node": "^24.19.4",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@xyflow/vue": "^2.0.3",
+    "fastify": "^5.12.8",
+    "lucide-vue-next": "^1.0.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.1",
+    "vue": "^3.5.46",
+    "vue-tsc": "^3.3.14",
+    "zod": "^4.6.7"
+  }
+}

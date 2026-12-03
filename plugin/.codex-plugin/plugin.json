@@ -1,0 +1,7 @@
+{
+  "name": "learning-atlas",
+  "version": "0.1.0",
+  "description": "从知识图谱节点生成练习题，并保存到本机题库。",
+  "skills": "./skills/",
+  "interface": { "displayName": "枝学", "shortDescription": "为枝学知识节点补题" }
+}
