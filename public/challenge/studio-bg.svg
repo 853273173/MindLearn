@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="arenaBg" cx="50%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#142b70" />
+      <stop offset="38%" stop-color="#09153c" />
+      <stop offset="76%" stop-color="#040a21" />
+      <stop offset="100%" stop-color="#020512" />
+    </radialGradient>
+    <radialGradient id="floorGlow" cx="50%" cy="84%" r="48%">
+      <stop offset="0%" stop-color="#3a7bff" stop-opacity="0.34" />
+      <stop offset="42%" stop-color="#193b94" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#040920" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="topCenterGlow" cx="50%" cy="8%" r="46%">
+      <stop offset="0%" stop-color="#4e8dff" stop-opacity="0.26" />
+      <stop offset="55%" stop-color="#1f47a8" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#040a21" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="beamLeft" x1="15%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#69b4ff" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#2c5bd4" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#081338" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="beamRight" x1="85%" y1="0%" x2="45%" y2="100%">
+      <stop offset="0%" stop-color="#69b4ff" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#2c5bd4" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#081338" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="beamGold" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ffd977" stop-opacity="0.14" />
+      <stop offset="65%" stop-color="#d49b2d" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#040a21" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="goldRing" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f6c95b" stop-opacity="0.05" />
+      <stop offset="50%" stop-color="#ffe79e" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#f6c95b" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="cyanRing" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#56a0ff" stop-opacity="0.04" />
+      <stop offset="50%" stop-color="#8bc6ff" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#56a0ff" stop-opacity="0.04" />
+    </linearGradient>
+    <filter id="softBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="24" />
+    </filter>
+    <filter id="bokehBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="7" />
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#arenaBg)" />
+  <rect width="1600" height="900" fill="url(#topCenterGlow)" />
+  <rect width="1600" height="900" fill="url(#floorGlow)" />
+
+  <!-- Sweeping Studio Spotlight Cones -->
+  <g filter="url(#softBlur)">
+    <polygon points="120,-40 310,-40 860,920 510,920" fill="url(#beamLeft)" />
+    <polygon points="1480,-40 1290,-40 740,920 1090,920" fill="url(#beamRight)" />
+    <polygon points="640,-40 960,-40 1120,920 480,920" fill="url(#beamGold)" />
+    <polygon points="-40,110 80,-20 620,920 260,920" fill="url(#beamLeft)" opacity="0.55" />
+    <polygon points="1640,110 1520,-20 980,920 1340,920" fill="url(#beamRight)" opacity="0.55" />
+  </g>
+
+  <!-- Subtle Arena Structural Rib Arcs -->
+  <g fill="none" opacity="0.28">
+    <circle cx="800" cy="450" r="370" stroke="#2c59c7" stroke-width="1.2" stroke-dasharray="10 14" />
+    <circle cx="800" cy="450" r="520" stroke="#3568db" stroke-width="1" />
+    <circle cx="800" cy="450" r="680" stroke="#26489e" stroke-width="1" stroke-dasharray="4 18" />
+  </g>
+
+  <!-- Perspective Stage Floor Concentric Rings -->
+  <g fill="none" transform="translate(800 770)">
+    <ellipse cx="0" cy="0" rx="690" ry="150" stroke="url(#cyanRing)" stroke-width="2" />
+    <ellipse cx="0" cy="0" rx="540" ry="116" stroke="url(#goldRing)" stroke-width="2.2" />
+    <ellipse cx="0" cy="0" rx="390" ry="82" stroke="url(#cyanRing)" stroke-width="1.6" />
+    <ellipse cx="0" cy="0" rx="250" ry="52" stroke="url(#goldRing)" stroke-width="2" />
+    <ellipse cx="0" cy="0" rx="135" ry="28" stroke="#85c1ff" stroke-opacity="0.35" stroke-width="1.5" />
+  </g>
+
+  <!-- Atmospheric Bokeh Orbs -->
+  <g filter="url(#bokehBlur)">
+    <circle cx="195" cy="210" r="14" fill="#7ec0ff" opacity="0.22" />
+    <circle cx="275" cy="340" r="8" fill="#ffd97d" opacity="0.2" />
+    <circle cx="1410" cy="225" r="15" fill="#7ec0ff" opacity="0.22" />
+    <circle cx="1325" cy="355" r="9" fill="#ffd97d" opacity="0.2" />
+    <circle cx="115" cy="640" r="18" fill="#4f8fff" opacity="0.16" />
+    <circle cx="1485" cy="630" r="18" fill="#4f8fff" opacity="0.16" />
+    <circle cx="420" cy="145" r="6" fill="#9bd1ff" opacity="0.26" />
+    <circle cx="1180" cy="145" r="6" fill="#9bd1ff" opacity="0.26" />
+  </g>
+</svg>

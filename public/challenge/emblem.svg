@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="medallionBg" cx="50%" cy="45%" r="54%">
+      <stop offset="0%" stop-color="#1b43a8" />
+      <stop offset="65%" stop-color="#0b1b52" />
+      <stop offset="100%" stop-color="#050b29" />
+    </radialGradient>
+    <linearGradient id="goldBevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0b5" />
+      <stop offset="32%" stop-color="#f4c451" />
+      <stop offset="68%" stop-color="#ba7f18" />
+      <stop offset="100%" stop-color="#ffe28c" />
+    </linearGradient>
+    <linearGradient id="goldInner" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe79e" />
+      <stop offset="50%" stop-color="#d69a28" />
+      <stop offset="100%" stop-color="#fff1bc" />
+    </linearGradient>
+    <linearGradient id="crystalTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b7ebff" />
+      <stop offset="55%" stop-color="#3c8dff" />
+      <stop offset="100%" stop-color="#1741a8" />
+    </linearGradient>
+    <linearGradient id="crystalBottom" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5caeff" />
+      <stop offset="100%" stop-color="#0c2673" />
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#76d2ff" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#1945ad" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Sapphire Disc -->
+  <circle cx="128" cy="128" r="118" fill="url(#medallionBg)" stroke="url(#goldBevel)" stroke-width="8" />
+  <circle cx="128" cy="128" r="103" fill="none" stroke="url(#goldInner)" stroke-width="2" stroke-opacity="0.75" />
+
+  <!-- Geometric Sunburst Rays -->
+  <g transform="translate(128 128)" stroke="url(#goldBevel)" stroke-linecap="round">
+    <line x1="0" y1="-94" x2="0" y2="-66" stroke-width="3" />
+    <line x1="0" y1="66" x2="0" y2="94" stroke-width="3" />
+    <line x1="-94" y1="0" x2="-66" y2="0" stroke-width="3" />
+    <line x1="66" y1="0" x2="94" y2="0" stroke-width="3" />
+    <line x1="-66" y1="-66" x2="-47" y2="-47" stroke-width="2.2" opacity="0.85" />
+    <line x1="47" y1="47" x2="66" y2="66" stroke-width="2.2" opacity="0.85" />
+    <line x1="66" y1="-66" x2="47" y2="-47" stroke-width="2.2" opacity="0.85" />
+    <line x1="-47" y1="47" x2="-66" y2="66" stroke-width="2.2" opacity="0.85" />
+  </g>
+
+  <!-- Inner Bezel Rings -->
+  <circle cx="128" cy="128" r="76" fill="none" stroke="#5aa5ff" stroke-width="1.5" stroke-opacity="0.55" />
+  <circle cx="128" cy="128" r="64" fill="url(#coreGlow)" stroke="url(#goldBevel)" stroke-width="4" />
+
+  <!-- Compass Diamond Accents -->
+  <g fill="url(#goldBevel)">
+    <polygon points="128,16 135,28 128,40 121,28" />
+    <polygon points="128,216 135,228 128,240 121,228" />
+    <polygon points="16,128 28,121 40,128 28,135" />
+    <polygon points="216,128 228,121 240,128 228,135" />
+  </g>
+
+  <!-- Faceted Sapphire Crystal Core -->
+  <g transform="translate(128 128)">
+    <polygon points="0,-46 42,0 0,46 -42,0" fill="url(#crystalBottom)" stroke="url(#goldBevel)" stroke-width="3" />
+    <polygon points="0,-46 42,0 0,0" fill="url(#crystalTop)" opacity="0.95" />
+    <polygon points="0,-46 -42,0 0,0" fill="#8ad8ff" opacity="0.72" />
+    <polygon points="0,46 42,0 0,0" fill="#1b4fc2" opacity="0.88" />
+    <polygon points="0,-24 22,0 0,24 -22,0" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.5" />
+  </g>
+</svg>

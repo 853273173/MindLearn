@@ -54,6 +54,8 @@ export type ChallengeState = {
   deadline: number | null;
   serverTime: number;
   pending: 'phone' | 'audience' | null;
+  pausedRemaining: number | null;
+  timerStopped: boolean;
   coins: number;
   earned: number | null;
   correct: number;

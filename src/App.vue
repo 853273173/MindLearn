@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { Background, Handle, MiniMap, Position, SelectionMode, VueFlow, setupVueFlow } from '@xyflow/vue';
 import type { ConnectEndEvent, Connection, Edge, EdgeMouseEvent, Node, NodeDragEvent, NodeMouseEvent, XYPosition } from '@xyflow/vue';
 import {
-  ArrowDownRight, ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Coins, Copy, Crosshair, FileText,
+  ArrowDownRight, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Coins, Copy, Crosshair, FileText,
   GitBranch, Hand, LayoutGrid, Link2, LoaderCircle, Maximize, MessageCircle, Minus, MousePointer2, Network, NotebookPen, PencilLine, Play,
   Plus, Search, Send, Settings, Sparkles, Trash2, Trophy, Undo2, Unlink2, X,
 } from 'lucide-vue-next';
@@ -24,7 +24,61 @@ const selected = computed(() => selectionCount.value === 1 ? selectedNodes.value
 const selectedEdge = computed(() => selectionCount.value === 1 ? selectedEdges.value[0] : undefined);
 let pointerSelection: { nodes: Set<string>; edges: Set<string> } | undefined;
 const children = computed(() => nodes.value.filter((node) => node.data.parent === selected.value?.id && node.data.kind === 'topic'));
-const attachments = computed(() => nodes.value.filter((node) => node.data.parent === selected.value?.id && node.data.kind !== 'topic'));
+function topicTitle(id: string | null) {
+  return id ? nodes.value.find((node) => node.id === id)?.data.title ?? '' : '';
+}
+function rootTopicOf(nodeId: string | null): Topic | undefined {
+  let current = nodeId ? nodes.value.find((node) => node.id === nodeId)?.data : undefined;
+  const visited = new Set<string>();
+  while (current?.parent && !visited.has(current.id)) {
+    visited.add(current.id);
+    const parent = nodes.value.find((node) => node.id === current!.parent)?.data;
+    if (!parent) break;
+    current = parent;
+  }
+  return current?.kind === 'topic' ? current : undefined;
+}
+function descendantTopicIds(rootId: string): Set<string> {
+  const ids = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    const currentId = queue.shift()!;
+    for (const node of nodes.value) {
+      if (node.data.kind === 'topic' && node.data.parent === currentId && !ids.has(node.id)) {
+        ids.add(node.id);
+        queue.push(node.id);
+      }
+    }
+  }
+  return ids;
+}
+function topicOptionsFrom(startNode: Topic | undefined) {
+  if (!startNode) return [];
+  const options: { id: string; label: string }[] = [];
+  const seenIds = new Set<string>();
+  const walk = (node: Topic) => {
+    if (seenIds.has(node.id)) return;
+    seenIds.add(node.id);
+    options.push({ id: node.id, label: displayPath(node) });
+    for (const child of nodes.value) {
+      if (child.data.kind === 'topic' && child.data.parent === node.id) {
+        walk(child.data);
+      }
+    }
+  };
+  walk(startNode);
+  return options;
+}
+const attachmentTopicOptions = computed(() => {
+  if (selected.value?.kind === 'topic') return topicOptionsFrom(selected.value);
+  const anchorId = attachmentEditor.value?.parent ?? selected.value?.parent ?? null;
+  return topicOptionsFrom(rootTopicOf(anchorId));
+});
+const attachments = computed(() => {
+  if (!selected.value || selected.value.kind !== 'topic') return [];
+  const scope = descendantTopicIds(selected.value.id);
+  return nodes.value.filter((node) => node.data.kind !== 'topic' && node.data.parent !== null && scope.has(node.data.parent));
+});
 const relations = computed(() => edges.value.filter((edge) => edge.source === selected.value?.id || edge.target === selected.value?.id));
 const undoStack = ref(sessionStorage.getItem('atlas-graph-undo')?.split(',').filter(Boolean) ?? []);
 const graphBusy = ref(false);
@@ -70,10 +124,26 @@ const pastCoach = ref<CoachingPage>();
 const showPastCoach = ref(false);
 const loadingPastCoach = ref(false);
 const displayedTurns = computed(() => showPastCoach.value ? [...(pastCoach.value?.turns ?? []), ...coachTurns.value] : coachTurns.value);
-const clipDraft = ref<{ title: string; description: string }>();
+const clipDraft = ref<{ parent: string; title: string; description: string }>();
+const clipTopicOptions = computed(() => topicOptionsFrom(practice.value ?? rootTopicOf(question.value?.nodeId ?? null)));
 const clipStatus = ref('');
 const coachLog = ref<HTMLDivElement>();
 const coachInput = ref<HTMLTextAreaElement>();
+const coachOpen = ref(false);
+const totalCoachCount = computed(() => coachTurns.value.length + (pastCoach.value?.turns.length ?? 0));
+function openCoach() {
+  if (!coachOpen.value) {
+    coachOpen.value = true;
+    void scrollToLatestChat();
+  }
+}
+function closeCoach() {
+  coachOpen.value = false;
+}
+function toggleCoach() {
+  if (coachOpen.value) closeCoach();
+  else openCoach();
+}
 const practiceBusy = computed(() => waiting.value || coaching.value || saving.value);
 const finished = ref(false);
 const generationOffered = ref(false);
@@ -99,7 +169,7 @@ async function api<Result>(path: string, method = 'GET', body?: unknown): Promis
   return result as Result;
 }
 function report(error: unknown) {
-  message.value = error instanceof RequestError ? error.message : '无法连接电脑上的枝学服务。';
+  message.value = error instanceof RequestError ? error.message : '无法连接电脑上的知学服务。';
 }
 function closeSettings() {
   settingsOpen.value = false;
@@ -316,7 +386,12 @@ async function saveEditor() {
   if (!draft || saving.value) return;
   saving.value = true;
   try {
-    const details = { title: draft.title.trim(), description: draft.description.trim(), url: draft.url.trim() };
+    const details = {
+      title: draft.title.trim(),
+      description: draft.description.trim(),
+      url: draft.url.trim(),
+      ...(draft.kind !== 'topic' ? { parent: draft.parent } : {}),
+    };
     if (draft.id) {
       await api(`/nodes/${draft.id}`, 'PATCH', details);
       await load();
@@ -370,6 +445,7 @@ function begin(node: Topic) {
   practice.value = node;
   question.value = undefined;
   feedback.value = undefined;
+  coachOpen.value = false;
   restart(node.count === 0);
   void nextTick(() => practiceHeading.value?.focus({ preventScroll: true }));
 }
@@ -408,6 +484,7 @@ async function nextQuestion(allowGenerate = false) {
     coachTurns.value = [];
     pastCoach.value = result.history;
     showPastCoach.value = false;
+    coachOpen.value = false;
     clipDraft.value = undefined;
     clipStatus.value = '';
     attemptId.value = question.value ? newAttemptId() : '';
@@ -439,7 +516,8 @@ async function changeQuestionArchive(action: 'archive' | 'restore') {
   void load().catch(report);
   if (!question.value) await nextQuestion();
 }
-async function submit() {
+async function submit(chosen?: string) {
+  if (chosen !== undefined) answer.value = chosen;
   if (!question.value || !answer.value.trim() || feedback.value || practiceBusy.value) return;
   waiting.value = true;
   practiceError.value = '';
@@ -449,8 +527,10 @@ async function submit() {
     });
     seen.value = [...seen.value, question.value.id];
     await load();
-  } catch (error) { practiceError.value = error instanceof Error ? error.message : '无法提交答案。'; }
-  finally { waiting.value = false; }
+  } catch (error) {
+    answer.value = '';
+    practiceError.value = error instanceof Error ? error.message : '无法提交答案。';
+  } finally { waiting.value = false; }
 }
 async function scrollToLatestChat() {
   await nextTick();
@@ -464,6 +544,7 @@ async function askCoach(retry = false) {
   if (!retry) coachDraft.value = '';
   coachError.value = '';
   coaching.value = true;
+  coachOpen.value = true;
   await scrollToLatestChat();
   try {
     const turn = await api<CoachingTurn>(`/questions/${active.id}/coach`, 'POST', {
@@ -502,7 +583,7 @@ function clipMessage(event: MouseEvent, message: string) {
   const selectedText = window.getSelection();
   const excerpt = selectedText && block?.contains(selectedText.anchorNode) && block.contains(selectedText.focusNode)
     ? selectedText.toString().trim() : '';
-  clipDraft.value = { title: question.value.prompt.slice(0, 70), description: excerpt || message };
+  clipDraft.value = { parent: question.value.nodeId, title: question.value.prompt.slice(0, 70), description: excerpt || message };
   clipStatus.value = '';
 }
 async function copyChatMessage(key: string, text: string) {
@@ -532,10 +613,9 @@ async function copyChatMessage(key: string, text: string) {
 }
 async function saveClip() {
   if (!question.value || !clipDraft.value || saving.value) return;
-  const active = question.value;
   saving.value = true;
   try {
-    await createNode({ ...clipDraft.value, kind: 'note', parent: active.nodeId, url: '' });
+    await createNode({ ...clipDraft.value, kind: 'note', url: '' });
     clipDraft.value = undefined;
     clipStatus.value = '已加入该知识节点的笔记';
     await load();
@@ -573,7 +653,7 @@ async function closeChallenge() {
   <div class="app-shell">
     <header v-show="!practice && !challenge && !settingsOpen" class="app-header">
       <div class="brand-mark"><GitBranch :size="21" /></div>
-      <div class="brand-name">枝学</div>
+      <div class="brand-name">知学</div>
       <span class="header-divider"></span>
       <span class="workspace-title">知识画布</span>
       <div class="header-actions">
@@ -691,6 +771,11 @@ async function closeChallenge() {
             <button v-else class="icon-button" aria-label="取消编辑笔记或资料" @click="editor = undefined"><X :size="17" /></button>
           </div>
           <form v-if="attachmentEditor" class="inspector-form" @submit.prevent="saveEditor">
+            <label v-if="attachmentTopicOptions.length">知识点
+              <select v-model="attachmentEditor.parent" required>
+                <option v-for="opt in attachmentTopicOptions" :key="opt.id" :value="opt.id">{{ opt.label }}</option>
+              </select>
+            </label>
             <label>{{ attachmentEditor.kind === 'note' ? '标题' : '名称' }}<input v-model="attachmentEditor.title" required maxlength="70" /></label>
             <label v-if="attachmentEditor.kind === 'resource'">URL<input v-model="attachmentEditor.url" type="url" placeholder="https://" required /></label>
             <label v-else>内容<textarea v-model="attachmentEditor.description" rows="3" maxlength="3000" /></label>
@@ -700,7 +785,10 @@ async function closeChallenge() {
             <div v-for="item in attachments" :key="item.id" class="inspector-item">
               <button class="branch-row" @click="focus(item)">
                 <span class="branch-icon" :class="tone(item.data)"><FileText v-if="item.data.kind === 'note'" :size="15" /><Link2 v-else :size="15" /></span>
-                <span>{{ item.data.title }}</span>
+                <span class="attachment-text">
+                  <span class="attachment-title">{{ item.data.title }}</span>
+                  <small v-if="item.data.parent && item.data.parent !== selected.id" class="attachment-topic-tag">{{ topicTitle(item.data.parent) }}</small>
+                </span>
               </button>
               <button class="icon-button" :aria-label="'编辑' + item.data.title" @click="edit(item.data)"><PencilLine :size="16" /></button>
             </div>
@@ -719,12 +807,12 @@ async function closeChallenge() {
             <progress :value="selected.mastery" max="100" />
           </div>
           <div class="practice-actions">
-            <button class="primary wide" @click="begin(selected)"><Play :size="17" />{{ children.length ? '开始综合练习' : '开始练习' }}</button>
+            <button class="primary wide" @click="begin(selected)"><Play :size="17" />开始训练</button>
             <button class="secondary wide" @click="openChallenge(selected)"><Trophy :size="17" />有奖挑战</button>
             <button class="secondary wide" @click="newNode('topic', selected.id)"><Plus :size="17" />新建分支</button>
             <button class="secondary wide" :disabled="splitting" @click="suggest(selected)">
               <LoaderCircle v-if="splitting" class="spinner" :size="17" /><Sparkles v-else :size="17" />
-              {{ splitting ? '正在生成分支' : '用 AI 拆分' }}
+              {{ splitting ? '正在生成分支' : '拆分知识点' }}
             </button>
           </div>
           <section class="branch-list">
@@ -797,7 +885,7 @@ async function closeChallenge() {
       </form>
     </div>
 
-    <main v-if="practice" class="practice-page" aria-label="知识练习">
+    <main v-if="practice" class="practice-page" aria-label="知识练习" @keydown.esc="coachOpen && !clipDraft && closeCoach()">
       <header class="practice-header">
         <div class="practice-header-inner">
           <button class="secondary practice-back" :disabled="practiceBusy" @click="dismissPractice">
@@ -811,16 +899,30 @@ async function closeChallenge() {
         </div>
       </header>
       <div ref="practiceScroll" class="practice-scroll">
-        <div class="practice-content" :class="{ 'with-coach': question }">
+        <div class="practice-content" :class="{ 'has-coach-dock': question }">
           <article v-if="question" class="practice-card">
-            <div class="question-meta"><span>{{ question.temporary ? 'AI 临时题' : '单选题' }}</span>{{ question.path }}</div>
+            <div class="question-meta">
+              <div class="question-meta-main"><span>{{ question.temporary ? 'AI 临时题' : '单选题' }}</span>{{ question.path }}</div>
+              <button type="button" class="icon-button question-archive-btn" aria-label="移出题库" title="移出题库"
+                :disabled="practiceBusy" @click="changeQuestionArchive('archive')">
+                <Trash2 :size="18" />
+              </button>
+            </div>
             <h2 class="question-prompt">{{ question.prompt }}</h2>
-            <form id="practice-answer" @submit.prevent="submit">
+            <form id="practice-answer" @submit.prevent="submit()">
               <div class="options">
-                <label v-for="(option, index) in question.options" :key="option" class="option" :class="{ checked: answer === option, correct: feedback?.answer === option }">
-                  <input v-model="answer" type="radio" :value="option" :disabled="!!feedback || waiting" name="answer" />
+                <label v-for="(option, index) in question.options" :key="option" class="option"
+                  :class="{
+                    checked: answer === option,
+                    correct: feedback?.answer === option,
+                    wrong: Boolean(feedback && answer === option && feedback.answer !== option),
+                  }">
+                  <input v-model="answer" type="radio" :value="option" :disabled="!!feedback || waiting" name="answer" @change="submit(option)" />
                   <span class="option-letter">{{ 'ABCD'[index] }}</span><span class="option-answer">{{ option }}</span>
                   <Check v-if="feedback?.answer === option" class="option-mark" :size="18" />
+                  <span v-else-if="feedback && answer === option && feedback.answer !== option" class="option-mark option-mark-wrong" aria-label="回答错误">
+                    <X :size="16" :stroke-width="2.8" />
+                  </span>
                 </label>
               </div>
             </form>
@@ -832,17 +934,8 @@ async function closeChallenge() {
                 <h3>解析</h3><p>{{ feedback.explanation }}</p>
             </div>
             <p v-if="practiceError" class="form-error" role="alert">{{ practiceError }}</p>
-            <div class="question-navigation">
-              <button class="secondary coach-jump" :disabled="practiceBusy" @click="coachInput?.focus()">
-                <MessageCircle :size="16" />追问
-              </button>
-              <button class="secondary" :disabled="practiceBusy" @click="changeQuestionArchive('archive')">移出题库</button>
-              <template v-if="!feedback">
-                <button class="primary practice-primary" form="practice-answer" :disabled="!answer.trim() || practiceBusy">
-                  {{ waiting ? '处理中' : '提交答案' }}
-                </button>
-              </template>
-              <button v-else class="primary practice-primary" :disabled="practiceBusy" @click="nextQuestion()">
+            <div v-if="feedback" class="question-navigation">
+              <button class="primary practice-primary" :disabled="practiceBusy" @click="nextQuestion()">
                 <LoaderCircle v-if="waiting" :size="17" class="spinner" />
                 {{ waiting ? '正在准备题目' : '下一题' }} <ArrowRight v-if="!waiting" :size="17" />
               </button>
@@ -859,14 +952,38 @@ async function closeChallenge() {
               </div>
             </template>
           </article>
-          <aside v-if="question" class="practice-card practice-coach" aria-label="答题聊天">
-            <button v-if="pastCoach?.turns.length" class="chat-history" type="button" :aria-expanded="showPastCoach" @click="showPastCoach = !showPastCoach">
-              {{ showPastCoach ? '收起历史对话' : '展开历史对话（可能含答案）' }}
-            </button>
+        </div>
+      </div>
+
+      <div v-if="question && coachOpen" class="coach-backdrop" aria-hidden="true" @click="closeCoach" />
+      <section v-if="question" class="coach-dock" :class="{ 'is-open': coachOpen }" aria-label="答题追问">
+        <Transition name="coach-sheet">
+          <div v-if="coachOpen" class="coach-drawer">
+            <div class="coach-drawer-head">
+              <span class="coach-handle" aria-hidden="true" />
+              <div class="coach-drawer-title">
+                <MessageCircle :size="16" />
+                <span>追问记录</span>
+              </div>
+              <div class="coach-drawer-actions">
+                <button v-if="pastCoach?.turns.length" class="chat-history" type="button" :aria-expanded="showPastCoach" @click="showPastCoach = !showPastCoach">
+                  {{ showPastCoach ? '收起历史对话' : '展开历史对话（可能含答案）' }}
+                </button>
+                <button type="button" class="icon-button" aria-label="收起追问记录" title="收起追问记录" @click="closeCoach">
+                  <ChevronDown :size="18" />
+                </button>
+              </div>
+            </div>
             <div ref="coachLog" class="coach-log" role="log" aria-label="追问记录">
               <button v-if="showPastCoach && pastCoach?.before" class="chat-history" :disabled="loadingPastCoach" @click="loadEarlierChat">
                 {{ loadingPastCoach ? '加载中' : '加载更早对话' }}
               </button>
+              <div v-if="!displayedTurns.length && !pendingCoachPrompt && !coaching && !coachError" class="coach-empty">
+                <p>有疑问可以直接在下方输入框向教练提问。</p>
+                <button v-if="pastCoach?.turns.length && !showPastCoach" type="button" class="chat-history" @click="showPastCoach = true">
+                  查看本题过往 {{ pastCoach.turns.length }} 条历史对话（可能含答案）
+                </button>
+              </div>
               <div v-for="turn in displayedTurns" :key="turn.id" class="coach-turn">
                 <div class="chat-entry chat-entry-user">
                   <p class="coach-message">{{ turn.prompt }}</p>
@@ -897,6 +1014,11 @@ async function closeChallenge() {
               <button v-if="pendingCoachPrompt && !coaching" class="secondary" :disabled="practiceBusy" @click="askCoach(true)">重试</button>
             </div>
             <form v-if="clipDraft" class="inspector-form chat-note-form" aria-label="添加对话笔记" @submit.prevent="saveClip">
+              <label v-if="clipTopicOptions.length">知识点
+                <select v-model="clipDraft.parent" required>
+                  <option v-for="opt in clipTopicOptions" :key="opt.id" :value="opt.id">{{ opt.label }}</option>
+                </select>
+              </label>
               <label>标题<input v-model="clipDraft.title" required maxlength="70" /></label>
               <label>内容<textarea v-model="clipDraft.description" required rows="3" maxlength="3000" /></label>
               <div class="chat-note-actions">
@@ -905,14 +1027,25 @@ async function closeChallenge() {
               </div>
             </form>
             <p v-if="clipStatus" class="chat-note-status" role="status">{{ clipStatus }}</p>
-            <form class="coach-form" @submit.prevent="askCoach()">
-              <textarea ref="coachInput" v-model="coachDraft" aria-label="追问内容" rows="2" maxlength="2000"
-                :placeholder="feedback ? '追问评分或解析…' : '输入你的问题…'" @keydown.enter.exact="sendCoachOnEnter" />
-              <button class="primary" aria-label="发送追问" title="发送追问" :disabled="!coachDraft.trim() || practiceBusy"><Send :size="17" /></button>
-            </form>
-          </aside>
+          </div>
+        </Transition>
+        <div class="coach-bar">
+          <button type="button" class="coach-toggle" :aria-expanded="coachOpen" :aria-label="coachOpen ? '收起历史聊天记录' : '展开历史聊天记录'"
+            :title="coachOpen ? '收起记录' : '查看历史记录'" @click="toggleCoach">
+            <ChevronDown v-if="coachOpen" :size="18" />
+            <template v-else>
+              <MessageCircle :size="18" />
+              <span v-if="totalCoachCount" class="coach-badge">{{ totalCoachCount }}</span>
+            </template>
+          </button>
+          <form class="coach-form" @submit.prevent="askCoach()">
+            <textarea ref="coachInput" v-model="coachDraft" aria-label="追问内容" rows="1" maxlength="2000"
+              :placeholder="feedback ? '追问评分或解析…' : '输入你的问题，发送后展开对话…'"
+              @keydown.enter.exact="sendCoachOnEnter" />
+            <button class="primary" aria-label="发送追问" title="发送追问" :disabled="!coachDraft.trim() || practiceBusy"><Send :size="17" /></button>
+          </form>
         </div>
-      </div>
+      </section>
     </main>
 
     <div v-if="promptKey" class="modal-backdrop">
@@ -994,13 +1127,4 @@ async function closeChallenge() {
   background: #f3eefb;
 }
 
-@media (min-width: 801px) {
-  .practice-content.with-coach {
-    align-items: stretch;
-  }
-
-  .practice-content.with-coach > .practice-coach {
-    position: static;
-  }
-}
 </style>

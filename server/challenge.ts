@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { ChallengeDifficulty } from './model.ts';
 
 const prizes = [10, 20, 35, 55, 80, 115, 160, 220, 300, 400, 530, 700, 900, 1150, 1500];
-const questionTime = 45_000;
+const questionTime = 90_000;
 const helpTime = 125_000;
 const params = z.object({ id: z.uuid() });
 const stepInput = z.object({ step: z.number().int().min(0).max(14) });
@@ -23,6 +23,8 @@ type State = {
   deadline: number | null; earned: number | null; phone: Phone | null; audience: Audience | null;
   fiftyFifty?: { step: number; eliminated: number[] };
   pending: { kind: Help; remaining: number; until: number } | null; submittedAnswer: string | null;
+  pausedRemaining?: number | null;
+  timerStoppedStep?: number | null;
 };
 type Dependencies = {
   prepare: (nodeId: string) => Promise<{ title: string; questions: Question[] }>;
@@ -56,6 +58,7 @@ export function registerChallenge(server: FastifyInstance, database: DatabaseSyn
   function settle(state: State, status: Extract<Status, 'won' | 'wrong' | 'timeout' | 'cashout'>, earned: number) {
     state.status = status;
     state.deadline = null;
+    state.pausedRemaining = null;
     state.earned = earned;
     state.pending = null;
   }
@@ -88,6 +91,8 @@ export function registerChallenge(server: FastifyInstance, database: DatabaseSyn
     return {
       id: state.id, title: state.title, step: state.step, status: state.status,
       deadline: state.deadline, serverTime: Date.now(), pending: state.pending?.kind ?? null,
+      pausedRemaining: state.pausedRemaining ?? null,
+      timerStopped: state.timerStoppedStep === state.step,
       coins: balance(), earned: state.earned, correct, prizes, guaranteed: guarantee(correct),
       question: { id: question.id, prompt: question.prompt, options: question.options, path: question.path, difficulty: question.difficulty },
       feedback: state.submittedAnswer === null ? null
@@ -138,19 +143,33 @@ export function registerChallenge(server: FastifyInstance, database: DatabaseSyn
       stepInput.extend({ action: z.literal('answer'), answer: z.string().min(1).max(4000) }),
       stepInput.extend({ action: z.literal('next') }),
       stepInput.extend({ action: z.literal('cashout') }),
+      stepInput.extend({ action: z.literal('pause') }),
+      stepInput.extend({ action: z.literal('resume') }),
     ]).parse(request.body);
     return deps.transaction(() => {
       const state = current(byId.get(id));
       if (!state) return reply.code(404).send({ message: '找不到这局挑战。' });
       if (state.earned !== null || state.step !== input.step || state.pending) return view(state);
       const question = state.questions[state.step];
-      if (input.action === 'cashout') {
+      if (input.action === 'pause') {
+        if (state.status === 'playing' && state.deadline !== null && state.timerStoppedStep !== state.step) {
+          state.pausedRemaining = Math.max(1000, state.deadline - Date.now());
+          state.deadline = null;
+        }
+      } else if (input.action === 'resume') {
+        if (state.status === 'playing' && state.deadline === null && state.pausedRemaining != null && state.timerStoppedStep !== state.step) {
+          state.deadline = Date.now() + state.pausedRemaining;
+          state.pausedRemaining = null;
+        }
+      } else if (input.action === 'cashout') {
         const index = state.status === 'between' ? state.step : state.step - 1;
         settle(state, 'cashout', prizes[index] ?? 0);
       } else if (input.action === 'next' && state.status === 'between') {
         state.step++;
         state.status = 'playing';
         state.deadline = Date.now() + questionTime;
+        state.pausedRemaining = null;
+        state.timerStoppedStep = null;
         state.submittedAnswer = null;
       } else if (input.action === 'answer' && state.status === 'playing') {
         const index = question.options.indexOf(input.answer);
@@ -164,6 +183,7 @@ export function registerChallenge(server: FastifyInstance, database: DatabaseSyn
         const correct = input.answer === question.answer;
         const assisted = usedFiftyFifty || state.phone?.step === state.step || state.audience?.step === state.step;
         deps.recordAnswer(question.id, input.answer, correct, assisted);
+        state.pausedRemaining = null;
         state.submittedAnswer = input.answer;
         if (!correct) settle(state, 'wrong', guarantee(state.step));
         else if (state.step === prizes.length - 1) settle(state, 'won', prizes[state.step]);
@@ -186,28 +206,35 @@ export function registerChallenge(server: FastifyInstance, database: DatabaseSyn
     ]).parse(request.body);
     const state = current(byId.get(id));
     if (!state) return reply.code(404).send({ message: '找不到这局挑战。' });
-    if (state.step !== input.step || state.status !== 'playing' || state.deadline === null ||
-        state.pending || state[input.kind]) return view(state);
+    if (state.step !== input.step || state.status !== 'playing' || state.pending || state[input.kind]) return view(state);
     const started = Date.now();
-    const remaining = state.deadline - started;
-    if (remaining <= 0) return view(current(byId.get(id)) ?? state);
+    const timerStopped = state.timerStoppedStep === state.step;
+    const remaining = timerStopped ? questionTime : (state.pausedRemaining ?? (state.deadline !== null ? state.deadline - started : 0));
+    if (!timerStopped && remaining <= 0) return view(current(byId.get(id)) ?? state);
     const question = state.questions[state.step];
     if (input.kind === 'fiftyFifty') {
       const wrong = question.options.flatMap((option, index) => option === question.answer ? [] : [index]);
       const kept = randomInt(wrong.length);
       state.fiftyFifty = { step: input.step, eliminated: wrong.filter((_, index) => index !== kept) };
+      if (!timerStopped && state.pausedRemaining != null) {
+        state.deadline = Date.now() + state.pausedRemaining;
+        state.pausedRemaining = null;
+      }
       save(state);
       return view(state);
     }
     const until = started + helpTime;
-    state.pending = { kind: input.kind, remaining, until };
-    state.deadline = until + remaining;
+    state.timerStoppedStep = input.step;
+    state.pausedRemaining = null;
+    state.pending = { kind: input.kind, remaining: 0, until };
+    state.deadline = null;
     save(state);
     function resume() {
       const fresh = current(byId.get(id));
       if (!fresh || fresh.pending?.until !== until) return;
       fresh.pending = null;
-      fresh.deadline = Date.now() + remaining;
+      fresh.deadline = null;
+      fresh.pausedRemaining = null;
       return fresh;
     }
     try {

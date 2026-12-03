@@ -197,7 +197,7 @@ server.addHook('onRequest', async (request, reply) => {
   if (!request.routeOptions.url?.startsWith('/api/')) return;
   const origin = request.headers.origin;
   if ((origin && origin !== `${request.protocol}://${request.host}`) || (!accessKey && !loopback.has(request.hostname))) {
-    return reply.code(403).send({ message: '请从枝学页面或本机插件访问。' });
+    return reply.code(403).send({ message: '请从知学页面或本机插件访问。' });
   }
   if (accessKey && request.headers.authorization !== `Bearer ${accessKey}`) {
     return reply.code(401).send({ message: '请输入电脑端设置的连接口令。' });
@@ -341,10 +341,23 @@ server.post('/api/nodes', async (request, reply) => {
 });
 server.patch('/api/nodes/:id', async (request, reply) => {
   const { id } = idParams.parse(request.params);
-  const body = z.union([details, position]).parse(request.body);
-  const result = 'x' in body
-    ? database.prepare('UPDATE nodes SET x = ?, y = ? WHERE id = ?').run(body.x, body.y, id)
-    : database.prepare('UPDATE nodes SET title = ?, description = ?, url = ? WHERE id = ?').run(body.title, body.description, body.url, id);
+  const patchDetails = details.extend({ parent: idParams.shape.id.nullable().optional() });
+  const body = z.union([patchDetails, position]).parse(request.body);
+  if ('x' in body) {
+    const result = database.prepare('UPDATE nodes SET x = ?, y = ? WHERE id = ?').run(body.x, body.y, id);
+    if (!result.changes) return reply.code(404).send({ message: '找不到节点。' });
+    return { saved: true };
+  }
+  if (body.parent !== undefined) {
+    if (body.parent === id) return reply.code(400).send({ message: '节点不能将自身设为上级。' });
+    if (body.parent && !topic(body.parent)) return reply.code(404).send({ message: '找不到上级知识节点。' });
+    const result = database.prepare('UPDATE nodes SET title = ?, description = ?, url = ?, parent = ? WHERE id = ?')
+      .run(body.title, body.description, body.url, body.parent, id);
+    if (!result.changes) return reply.code(404).send({ message: '找不到节点。' });
+    return { saved: true };
+  }
+  const result = database.prepare('UPDATE nodes SET title = ?, description = ?, url = ? WHERE id = ?')
+    .run(body.title, body.description, body.url, id);
   if (!result.changes) return reply.code(404).send({ message: '找不到节点。' });
   return { saved: true };
 });
@@ -855,6 +868,14 @@ if (existsSync(index)) {
     const type = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : undefined;
     if (!type) continue;
     server.get(`/assets/${file}`, async (_request, reply) => reply.type(type).send(createReadStream(resolve(assets, file))));
+  }
+  const challengeDir = resolve(dist, 'challenge');
+  if (existsSync(challengeDir)) {
+    for (const file of readdirSync(challengeDir)) {
+      const type = file.endsWith('.svg') ? 'image/svg+xml' : file.endsWith('.png') ? 'image/png' : undefined;
+      if (!type) continue;
+      server.get(`/challenge/${file}`, async (_request, reply) => reply.type(type).send(createReadStream(resolve(challengeDir, file))));
+    }
   }
 }
 await server.listen({ port: Number(process.env.ATLAS_PORT || 4317), host });

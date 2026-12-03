@@ -1,4 +1,4 @@
-# 枝学
+# 知学
 
 在个人知识画布上拆解学习目标，从任一知识节点开始专项或综合练习。
 
@@ -35,7 +35,7 @@ codex plugin marketplace add .
 codex plugin add learning-atlas@learning-atlas-local
 ```
 
-开启新会话，以 `$atlas-quiz` 指定要补题的知识节点。插件会连接正在运行的枝学服务。可用 `ATLAS_URL` 指定服务地址，启用连接口令时插件进程也需要相同的 `ATLAS_ACCESS_KEY`。
+开启新会话，以 `$atlas-quiz` 指定要补题的知识节点。插件会连接正在运行的知学服务。可用 `ATLAS_URL` 指定服务地址，启用连接口令时插件进程也需要相同的 `ATLAS_ACCESS_KEY`。
 
 ## 手机访问
 
